@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SPOT°">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<title>SPOT° řídicí panel</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@115,400;115,600;115,800&display=swap" rel="stylesheet">
+<style>
+/* SPOT° řídicí panel – ovládání fronty postů v repozitáři spot-media-cz/spot-publisher přes GitHub API.
+   Token (fine-grained, jen spot-publisher: Contents RW, Actions RW) je uložený jen v tomto prohlížeči. */
+:root{--bg:#000;--card:#111;--line:#262626;--ink:#fff;--mute:#9a9a9a;--lime:#B7FF00;--red:#ff5a5a;--amber:#ffc23d}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Archivo",system-ui,sans-serif;font-stretch:115%}
+body{padding:env(safe-area-inset-top) 0 calc(76px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:5;background:#000e;backdrop-filter:blur(8px);padding:14px 16px 10px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px}
+.logo{font-weight:800;font-size:22px;letter-spacing:.5px}.logo i{color:var(--lime);font-style:normal}
+header .sp{flex:1}
+button,.btn{font:inherit;font-size:15px;border-radius:12px;border:1px solid var(--line);background:#1a1a1a;color:var(--ink);padding:10px 14px;min-height:44px;cursor:pointer}
+button.lime{background:var(--lime);color:#000;border-color:var(--lime);font-weight:600}
+button.red{border-color:#5a1f1f;color:var(--red)}
+button:disabled{opacity:.5}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--lime);outline-offset:2px}
+input,select,textarea{font:inherit;font-size:16px;width:100%;background:#0b0b0b;color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:11px 12px;min-height:44px}
+label{display:block;font-size:13px;color:var(--mute);margin:12px 0 6px}
+main{padding:12px 14px;max-width:760px;margin:0 auto}
+nav{position:fixed;bottom:0;left:0;right:0;z-index:6;display:grid;grid-template-columns:repeat(4,1fr);background:#000f;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{border:0;border-radius:0;background:none;color:var(--mute);font-size:13px;padding:10px 4px 12px;min-height:60px;position:relative}
+nav button.on{color:var(--lime)}
+nav b{display:block;font-size:20px;line-height:1.1}
+.badge{position:absolute;top:6px;left:calc(50% + 8px);background:var(--red);color:#fff;border-radius:9px;font-size:11px;padding:1px 6px}
+.day{margin:18px 2px 8px;color:var(--mute);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin-bottom:10px}
+.row{display:flex;gap:12px;align-items:flex-start}
+.thumb{width:72px;height:90px;flex:none;border-radius:10px;background:#1c1c1c center/cover no-repeat;display:grid;place-items:center;color:#555;font-size:11px;text-align:center}
+.time{font-weight:800;font-size:20px}
+.lbl{display:inline-block;font-size:11px;font-weight:600;border:1px solid var(--lime);color:var(--lime);border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:3px}
+.title{margin-top:4px;font-size:15px}.title em{color:var(--lime);font-style:normal}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{font-size:12px;border-radius:20px;padding:3px 9px;background:#1c1c1c;color:var(--mute)}
+.chip.ok{color:#000;background:var(--lime)}.chip.wait{color:#000;background:var(--amber)}.chip.bad{color:#fff;background:#7a1c1c}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.card .acts button{font-size:14px;padding:8px 12px}
+.det{margin-top:10px;border-top:1px solid var(--line);padding-top:10px;font-size:14px;color:#ddd;white-space:pre-wrap}
+.det h4{margin:10px 0 4px;color:var(--mute);font-size:12px;font-weight:600}
+.alert{border-left:4px solid var(--red)}.alert.warn{border-left-color:var(--amber)}
+.empty{color:var(--mute);text-align:center;padding:40px 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px}
+.ph{aspect-ratio:4/5;border-radius:10px;background:#1c1c1c center/cover;position:relative;overflow:hidden}
+.ph span{position:absolute;left:0;right:0;bottom:0;font-size:10px;padding:4px;background:#000b}
+.ph.nosrc span{background:#7a1c1ccc}
+.folder{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;margin-bottom:8px}
+.muted{color:var(--mute);font-size:13px}
+#toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--lime);color:#000;padding:10px 16px;border-radius:12px;font-weight:600;display:none;z-index:9;max-width:90vw}
+#toast.err{background:var(--red);color:#fff}
+.sheet{position:fixed;inset:0;background:#000a;z-index:8;display:none;align-items:flex-end;justify-content:center}
+.sheet>div{background:#121212;border:1px solid var(--line);border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));width:100%;max-width:760px;max-height:90vh;overflow:auto}
+.sheet h3{margin:0 0 6px}
+a{color:var(--lime)}
+@media (prefers-reduced-motion:no-preference){.card{animation:in .2s ease-out}@keyframes in{from{opacity:0;transform:translateY(4px)}}}
+</style>
+</head>
+<body>
+<header><div class="logo">SPOT<i>°</i></div><div class="sp muted" id="sub">řídicí panel</div><button id="reload" aria-label="Obnovit">↻</button></header>
+<main id="main"><div class="empty">Načítám…</div></main>
+<nav id="nav" hidden>
+  <button data-tab="queue" class="on"><b>▤</b>Fronta</button>
+  <button data-tab="alerts"><b>!</b>Upozornění<span class="badge" id="badge" hidden></span></button>
+  <button data-tab="photos"><b>▦</b>Fotky</button>
+  <button data-tab="done"><b>✓</b>Vyšlo</button>
+</nav>
+<div id="toast"></div>
+<div class="sheet" id="sheet"><div id="sheetBody"></div></div>
+
+<script>
+{
+const OWNER="spot-media-cz", REPO="spot-publisher", API=`https://api.github.com/repos/${OWNER}/${REPO}`;
+const SLOTS=["12:00","18:00","20:00"], PHOTO_EXT=/\.(jpe?g|png|webp|heic)$/i;
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const hl=s=>esc(s).replace(/\[(.+?)\]/g,"<em>$1</em>");
+let token=""; try{token=localStorage.getItem("spot_token")||""}catch(e){}
+let state={tab:"queue",queue:[],sources:{},sourcesSha:null,published:[],runs:[],folders:[],open:{}};
+const blobCache={};
+
+function toast(msg,err){const t=$("#toast");t.textContent=msg;t.className=err?"err":"";t.style.display="block";clearTimeout(t._h);t._h=setTimeout(()=>t.style.display="none",err?6000:2600)}
+async function gh(path,opt={}){
+  const r=await fetch(path.startsWith("http")?path:API+path,{...opt,headers:{Authorization:"Bearer "+token,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28",...(opt.headers||{})}});
+  if(r.status===204)return null;
+  if(!r.ok){let m=r.status+"";try{m+=" "+(await r.json()).message}catch(e){}throw new Error(m)}
+  return opt.raw?r.blob():r.json();
+}
+const b64e=s=>{const b=new TextEncoder().encode(s);let x="";for(let i=0;i<b.length;i+=8192)x+=String.fromCharCode(...b.subarray(i,i+8192));return btoa(x)};
+const b64d=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\n/g,"")),c=>c.charCodeAt(0)));
+async function getJSON(path){const f=await gh("/contents/"+encodeURI(path)+"?ref=main");return{data:JSON.parse(b64d(f.content)),sha:f.sha}}
+async function putFile(path,b64,msg,sha){return gh("/contents/"+encodeURI(path),{method:"PUT",body:JSON.stringify({message:msg,content:b64,branch:"main",...(sha?{sha}:{})})})}
+async function delFile(path,sha,msg){return gh("/contents/"+encodeURI(path),{method:"DELETE",body:JSON.stringify({message:msg,sha,branch:"main"})})}
+const jsonText=o=>JSON.stringify(o,null,2)+"\n";
+
+/* ---------- přihlášení ---------- */
+function login(err){
+  $("#nav").hidden=true;
+  $("#main").innerHTML=`<div class="card"><h2 style="margin:4px 0 8px">Přihlášení</h2>
+  <p class="muted">Vlož přístupový klíč z GitHubu (fine-grained token jen pro repozitář <b>spot-publisher</b>, práva Contents a Actions: Read and write). Uloží se jen v tomto zařízení.</p>
+  ${err?`<p style="color:var(--red)">${esc(err)}</p>`:""}
+  <form id="lf"><label for="tk">Klíč</label><input id="tk" type="password" autocomplete="off" placeholder="github_pat_…">
+  <div class="acts"><button class="lime" type="submit">Přihlásit</button></div></form></div>`;
+  $("#lf").onsubmit=async e=>{e.preventDefault();token=$("#tk").value.trim();try{await gh("");try{localStorage.setItem("spot_token",token)}catch(e){}start()}catch(er){login("Klíč nefunguje: "+er.message)}};
+}
+
+/* ---------- data ---------- */
+function parseWhen(s){const [d,t]=s.split("T");const [Y,M,D]=d.split("-").map(Number);const [h,m]=(t||"00:00").split(":").map(Number);return new Date(Y,M-1,D,h,m)}
+const pad=n=>String(n).padStart(2,"0");
+const nameTime=n=>{const m=n.match(/^(\d{4})-(\d\d)-(\d\d)-(\d\d)(\d\d)/);return m?`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}`:null};
+const photosOf=p=>{const out=[];if((p.template||"photo")!=="text"&&(p.template!=="image")&&p.photo)out.push(p.photo);(p.slides||[]).forEach(s=>{if(s.photo&&s.template!=="text")out.push(s.photo)});return out};
+function sourceOf(photo){const k=photo.replace(/^fotky\//,"");if(state.sources[k])return state.sources[k];const dir=k.split("/")[0]+"/";return state.sources[dir]||null}
+
+async function load(){
+  $("#sub").textContent="načítám…";
+  const [q,src,pub,runs,fol]=await Promise.all([
+    gh("/contents/queue?ref=main").catch(()=>[]),
+    getJSON("fotky/zdroje.json").catch(()=>({data:{},sha:null})),
+    gh("/contents/published?ref=main").catch(()=>[]),
+    gh("/actions/workflows/publish.yml/runs?per_page=12").catch(()=>({workflow_runs:[]})),
+    gh("/contents/fotky?ref=main").catch(()=>[])
+  ]);
+  state.sources=src.data;state.sourcesSha=src.sha;
+  state.folders=fol.filter(x=>x.type==="dir").map(x=>x.name).sort();
+  state.runs=runs.workflow_runs||[];
+  const qs=q.filter(f=>f.name.endsWith(".json"));
+  state.queue=(await Promise.all(qs.map(async f=>{const {data,sha}=await getJSON(f.path);return{...data,_path:f.path,_name:f.name,_sha:sha}}))).sort((a,b)=>a.publish_at.localeCompare(b.publish_at));
+  state.publishedFiles=pub.filter(f=>f.name.endsWith(".json")).map(f=>f).sort((a,b)=>b.name.localeCompare(a.name));
+  $("#sub").textContent="aktualizováno "+new Date().toLocaleTimeString("cs-CZ",{hour:"2-digit",minute:"2-digit"});
+  render();
+}
+
+function issues(p){
+  const out=[];const now=new Date();const w=parseWhen(p.publish_at);
+  if(p.approved===false)out.push(["wait","čeká na schválení"]);
+  const nt=nameTime(p._name);if(nt&&nt!==p.publish_at.slice(0,16))out.push(["bad","nesedí čas (soubor "+nt.replace("T"," ")+")"]);
+  const hm=pad(w.getHours())+":"+pad(w.getMinutes());if(!SLOTS.includes(hm))out.push(["warn","mimo sloty 12/18/20 – může vyjít později"]);
+  if(p.template!=="image"&&p.template!=="text"&&!p.photo&&!p.artist)out.push(["bad","chybí fotka"]);
+  photosOf(p).forEach(ph=>{if(!sourceOf(ph))out.push(["bad","chybí zdroj fotky "+ph])});
+  if(w<new Date(now-25*60e3)&&p.approved!==false)out.push(["bad","měl vyjít "+w.toLocaleString("cs-CZ")+" a nevyšel"]);
+  return out;
+}
+function allAlerts(){
+  const a=[];state.queue.forEach(p=>issues(p).forEach(([k,t])=>a.push({k,t,p})));
+  state.runs.filter(r=>r.conclusion==="failure"&&Date.now()-new Date(r.created_at)<48*3600e3).forEach(r=>a.push({k:"bad",t:"Běh „Zveřejnit posty“ selhal "+new Date(r.created_at).toLocaleString("cs-CZ"),url:r.html_url}));
+  return a;
+}
+
+/* ---------- vykreslení ---------- */
+function render(){
+  $("#nav").hidden=false;
+  const al=allAlerts().filter(x=>x.k!=="wait"&&x.k!=="warn");const b=$("#badge");b.hidden=!al.length;b.textContent=al.length;
+  document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x.dataset.tab===state.tab));
+  ({queue:renderQueue,alerts:renderAlerts,photos:renderPhotos,done:renderDone})[state.tab]();
+}
+function renderQueue(){
+  const m=$("#main");
+  if(!state.queue.length){m.innerHTML=`<div class="empty">Fronta je prázdná.</div>${publishBtn()}`;bindPublish();return}
+  let html="",lastDay="";
+  state.queue.forEach((p,i)=>{
+    const w=parseWhen(p.publish_at);const day=w.toLocaleDateString("cs-CZ",{weekday:"long",day:"numeric",month:"numeric"});
+    if(day!==lastDay){html+=`<div class="day">${esc(day)}</div>`;lastDay=day}
+    const iss=issues(p);const ok=p.approved!==false;
+    const ph=photosOf(p)[0]||(p.template==="image"?p._path.replace(/\.json$/,".jpg"):null);
+    html+=`<div class="card" id="q${i}"><div class="row">
+      <div class="thumb" data-img="${esc(ph||"")}">${ph?"":(p.template==="text"?"text":"bez fotky")}</div>
+      <div style="flex:1"><div class="time">${pad(w.getHours())}:${pad(w.getMinutes())}<span class="lbl">${esc(p.label||"")}</span></div>
+      <div class="title">${hl(p.title)}</div>
+      <div class="chips"><span class="chip ${ok?"ok":"wait"}">${ok?"schváleno":"čeká"}</span>${iss.filter(x=>x[0]!=="wait").map(([k,t])=>`<span class="chip ${k==="bad"?"bad":"wait"}">${esc(t)}</span>`).join("")}${(p.slides||[]).length?`<span class="chip">${(p.slides||[]).length+1} slidy</span>`:""}</div></div></div>
+      <div class="acts">
+        ${ok?`<button data-act="pause" data-i="${i}">Pozastavit</button>`:`<button class="lime" data-act="approve" data-i="${i}">Schválit</button>`}
+        <button data-act="time" data-i="${i}">Změnit čas</button>
+        <button data-act="more" data-i="${i}">${state.open[p._name]?"Skrýt":"Detail"}</button>
+        <button class="red" data-act="shelve" data-i="${i}">Odložit</button>
+      </div>
+      ${state.open[p._name]?detail(p):""}</div>`;
+  });
+  m.innerHTML=html+publishBtn();
+  m.querySelectorAll("[data-act]").forEach(b=>b.onclick=()=>act(b.dataset.act,state.queue[+b.dataset.i]));
+  m.querySelectorAll(".thumb[data-img]").forEach(el=>el.dataset.img&&lazyImg(el,"fotky/"+el.dataset.img.replace(/^fotky\//,""),el.dataset.img.startsWith("queue/")?el.dataset.img:null));
+  bindPublish();
+}
+function detail(p){
+  const slides=(p.slides||[]).map((s,j)=>`${j+2}. ${s.title||""}${s.items?"\n   • "+s.items.join("\n   • "):""}`).join("\n");
+  const src=[...new Set(photosOf(p).map(sourceOf).filter(Boolean))];
+  return `<div class="det"><h4>Slidy</h4>1. ${esc(p.title)}${slides?"\n"+esc(slides):""}
+<h4>Popisek</h4>${esc(p.caption||"")}
+
+${esc((p.hashtags||[]).slice(0,5).join(" "))}${src.length?"\n\n\nzdroj foto: "+esc(src.join(" · ")):""}
+<h4>Soubor</h4>${esc(p._name)}</div>`;
+}
+function publishBtn(){return `<div class="card"><div class="muted">Posty vycházejí samy v naplánovaný čas. Tímhle hned zveřejníš schválené posty, jejichž čas už nastal.</div><div class="acts"><button id="pubnow">Zveřejnit, co je na řadě</button></div></div>`}
+function bindPublish(){const b=$("#pubnow");if(b)b.onclick=async()=>{b.disabled=true;try{await gh("/actions/workflows/publish.yml/dispatches",{method:"POST",body:JSON.stringify({ref:"main"})});toast("Spuštěno – za 1–2 min hotovo")}catch(e){toast("Nepodařilo se: "+e.message,1)}b.disabled=false}}
+
+async function lazyImg(el,path,alt){
+  const p=alt||path;
+  try{if(!blobCache[p]){const blob=await gh("/contents/"+encodeURI(p)+"?ref=main",{raw:1,headers:{Accept:"application/vnd.github.raw"}});blobCache[p]=URL.createObjectURL(blob)}
+  el.style.backgroundImage=`url(${blobCache[p]})`;if(el.classList.contains("thumb"))el.textContent=""}catch(e){el.textContent="fotka chybí";el.style.color="var(--red)"}
+}
+
+function renderAlerts(){
+  const a=allAlerts();
+  $("#main").innerHTML=a.length?a.map(x=>`<div class="card alert ${x.k==="bad"?"":"warn"}"><b>${esc(x.t)}</b>${x.p?`<div class="title muted">${hl(x.p.title)} · ${esc(x.p.publish_at.replace("T"," "))}</div>`:""}${x.url?`<div><a href="${esc(x.url)}" target="_blank" rel="noopener">Otevřít běh</a></div>`:""}</div>`).join("")
+  :`<div class="empty">✅ Žádné problémy.</div>`;
+  const last=state.runs[0];
+  if(last)$("#main").insertAdjacentHTML("beforeend",`<p class="muted">Poslední běh publikování: ${new Date(last.created_at).toLocaleString("cs-CZ")} – ${esc(last.conclusion||last.status)}</p>`);
+}
+
+async function renderPhotos(){
+  const m=$("#main");
+  m.innerHTML=`<div class="acts" style="margin:6px 0 14px"><button class="lime" id="up">+ Nahrát fotky</button></div>`+
+    state.folders.map(f=>`<button class="folder" data-f="${esc(f)}"><span>${esc(f)}</span><span class="muted">${state.open["f:"+f]?"▴":"▾"}</span></button>${state.open["f:"+f]?`<div class="grid" id="g-${esc(f)}" style="margin:-2px 0 12px"><div class="muted">načítám…</div></div>`:""}`).join("");
+  $("#up").onclick=()=>uploadSheet();
+  m.querySelectorAll(".folder").forEach(b=>b.onclick=()=>{const k="f:"+b.dataset.f;state.open[k]=!state.open[k];renderPhotos()});
+  for(const f of state.folders.filter(f=>state.open["f:"+f])){
+    const files=(await gh("/contents/fotky/"+encodeURIComponent(f)+"?ref=main").catch(()=>[])).filter(x=>PHOTO_EXT.test(x.name));
+    const g=document.getElementById("g-"+f);if(!g)continue;
+    g.innerHTML=files.length?files.map(x=>{const s=sourceOf(f+"/"+x.name);return`<div class="ph ${s?"":"nosrc"}" data-p="${esc(x.path)}"><span>${esc(x.name)}<br>${esc(s||"chybí zdroj")}</span></div>`}).join(""):`<div class="muted">Prázdná složka.</div>`;
+    g.querySelectorAll(".ph").forEach(el=>lazyImg(el,el.dataset.p));
+  }
+}
+
+async function renderDone(){
+  const m=$("#main");const files=(state.publishedFiles||[]).slice(0,20);
+  m.innerHTML=`<div class="muted">Posledních ${files.length} zveřejněných postů</div><div id="dl"></div>`;
+  const items=await Promise.all(files.map(f=>getJSON(f.path).then(x=>x.data).catch(()=>null)));
+  $("#dl").innerHTML=items.filter(Boolean).map(p=>`<div class="card"><div class="muted">${esc((p.published_at||p.publish_at||"").replace("T"," ").slice(0,16))}<span class="lbl">${esc(p.label||"")}</span></div><div class="title">${hl(p.title)}</div>${p.permalink?`<div style="margin-top:6px"><a href="${esc(p.permalink)}" target="_blank" rel="noopener">Otevřít na Instagramu</a></div>`:""}</div>`).join("")||`<div class="empty">Zatím nic.</div>`;
+}
+
+/* ---------- akce ---------- */
+function sheet(html){$("#sheetBody").innerHTML=html;$("#sheet").style.display="flex"}
+function closeSheet(){$("#sheet").style.display="none"}
+$("#sheet").onclick=e=>{if(e.target.id==="sheet")closeSheet()};
+
+async function save(p,msg){
+  const {_path,_name,_sha,...data}=p;
+  await putFile(_path,b64e(jsonText(data)),"Panel: "+msg,_sha);
+}
+async function act(a,p){
+  try{
+    if(a==="more"){state.open[p._name]=!state.open[p._name];return render()}
+    if(a==="approve"){sheet(`<h3>Schválit post?</h3><p class="title">${hl(p.title)}</p><p class="muted">Vyjde ${esc(p.publish_at.replace("T"," "))}.</p><div class="acts"><button class="lime" id="ok">Schválit</button><button id="no">Zpět</button></div>`);
+      $("#no").onclick=closeSheet;$("#ok").onclick=async()=>{closeSheet();p.approved=true;await save(p,"schváleno – "+p._name);toast("Schváleno");load()};return}
+    if(a==="pause"){p.approved=false;await save(p,"pozastaveno – "+p._name);toast("Pozastaveno – nevyjde, dokud ho neschválíš");return load()}
+    if(a==="shelve"){sheet(`<h3>Odložit post?</h3><p class="title">${hl(p.title)}</p><p class="muted">Přesune se z fronty do složky „odložené“ (nesmaže se) a nevyjde.</p><div class="acts"><button class="red" id="ok">Odložit</button><button id="no">Zpět</button></div>`);
+      $("#no").onclick=closeSheet;$("#ok").onclick=async()=>{closeSheet();await move(p,"odlozene/"+p._name,{...p,approved:false},"odloženo");toast("Odloženo");load()};return}
+    if(a==="time"){const w=parseWhen(p.publish_at);const d=`${w.getFullYear()}-${pad(w.getMonth()+1)}-${pad(w.getDate())}`;const hm=pad(w.getHours())+":"+pad(w.getMinutes());
+      sheet(`<h3>Změnit čas</h3><p class="title">${hl(p.title)}</p><label for="nd">Den</label><input type="date" id="nd" value="${d}">
+      <label for="nt">Čas</label><select id="nt">${SLOTS.map(s=>`<option ${s===hm?"selected":""}>${s}</option>`).join("")}${SLOTS.includes(hm)?"":`<option selected>${hm}</option>`}<option value="x">jiný…</option></select>
+      <input id="nx" type="time" value="${hm}" hidden style="margin-top:8px">
+      <div class="acts"><button class="lime" id="ok">Uložit</button><button id="no">Zpět</button></div>`);
+      $("#nt").onchange=()=>$("#nx").hidden=$("#nt").value!=="x";$("#no").onclick=closeSheet;
+      $("#ok").onclick=async()=>{const nd=$("#nd").value;const nt=$("#nt").value==="x"?$("#nx").value:$("#nt").value;if(!nd||!nt)return;
+        closeSheet();const np=`${nd}T${nt}`;const nn=`${nd}-${nt.replace(":","")}${p._name.slice(15)}`;
+        if(nn===p._name){p.publish_at=np;await save(p,"čas "+np)}else await move(p,"queue/"+nn,{...p,publish_at:np},"nový čas "+np.replace("T"," "));
+        toast("Čas změněn na "+np.replace("T"," "));load()};return}
+  }catch(e){toast("Chyba: "+e.message,1);load()}
+}
+async function move(p,newPath,newData,msg){
+  const {_path,_name,_sha,...data}=newData;
+  await putFile(newPath,b64e(jsonText(data)),"Panel: "+msg+" – "+p._name);
+  await delFile(p._path,p._sha,"Panel: "+msg+" – přesun "+p._name);
+}
+
+function slug(s){return s.normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/\$/g,"s").replace(/&/g,"and").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")}
+function uploadSheet(){
+  sheet(`<h3>Nahrát fotky</h3>
+  <label for="uf">Složka (umělec / značka)</label><select id="uf"><option value="">— vyber —</option>${state.folders.map(f=>`<option>${esc(f)}</option>`).join("")}<option value="+">+ nová složka…</option></select>
+  <input id="un" placeholder="např. Central Cee" hidden style="margin-top:8px">
+  <label for="us">Zdroj fotek</label><input id="us" placeholder="např. Pitchfork, @umelec, Universal Music">
+  <label for="ui">Fotky</label><input id="ui" type="file" accept="image/*" multiple>
+  <p class="muted" id="uinfo">Názvy (jmeno-01.jpg…) i zdroj se doplní samy. Ideálně fotky aspoň 1080 px.</p>
+  <div class="acts"><button class="lime" id="ok">Nahrát</button><button id="no">Zpět</button></div>`);
+  $("#uf").onchange=()=>$("#un").hidden=$("#uf").value!=="+";$("#no").onclick=closeSheet;
+  $("#ui").onchange=async()=>{const fs=[...$("#ui").files];const sizes=await Promise.all(fs.map(f=>new Promise(r=>{const i=new Image();i.onload=()=>r([f.name,i.naturalWidth,i.naturalHeight]);i.onerror=()=>r([f.name,0,0]);i.src=URL.createObjectURL(f)})));
+    $("#uinfo").innerHTML=sizes.map(([n,w,h])=>`${esc(n)}: ${w}×${h}${w&&Math.min(w,h)<1080?' <span style="color:var(--amber)">malá – bude rozmazaná</span>':""}`).join("<br>")};
+  $("#ok").onclick=async()=>{
+    let folder=$("#uf").value;if(folder==="+")folder=slug($("#un").value);const src=$("#us").value.trim();const fs=[...$("#ui").files];
+    if(!folder){return toast("Vyber složku",1)}if(!src){return toast("Napiš zdroj",1)}if(!fs.length){return toast("Vyber fotky",1)}
+    $("#ok").disabled=true;$("#ok").textContent="Nahrávám…";
+    try{
+      const existing=(await gh("/contents/fotky/"+encodeURIComponent(folder)+"?ref=main").catch(()=>[])).map(x=>x.name);
+      let n=existing.map(x=>+(x.match(/-(\d+)\.\w+$/)||[])[1]||0).reduce((a,b)=>Math.max(a,b),0);
+      const done=[];
+      for(const f of fs){n++;const ext=(f.name.match(/\.\w+$/)||[".jpg"])[0].toLowerCase().replace(".jpeg",".jpg");const name=`${folder}-${pad(n)}${ext}`;
+        const b64=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result.split(",")[1]);fr.readAsDataURL(f)});
+        await putFile(`fotky/${folder}/${name}`,b64,`Panel: fotka ${folder}/${name}\n\nzdroj: ${src}`);done.push(name)}
+      // zdroj rovnou i do zdroje.json (kdyby automatika nestihla)
+      const z=await getJSON("fotky/zdroje.json");done.forEach(nm=>z.data[`${folder}/${nm}`]=src);
+      const sorted=Object.fromEntries(Object.entries(z.data).sort(([a],[b])=>a<b?-1:a>b?1:0));
+      await putFile("fotky/zdroje.json",b64e(jsonText(sorted)),`Panel: zdroj ${src} → ${done.join(", ")}`,z.sha).catch(()=>{});
+      closeSheet();toast(`Nahráno ${done.length}: ${done.join(", ")}`);if(!state.folders.includes(folder))state.folders.push(folder);state.open["f:"+folder]=true;load();
+    }catch(e){toast("Nahrání selhalo: "+e.message,1);$("#ok").disabled=false;$("#ok").textContent="Nahrát"}
+  };
+}
+
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{state.tab=b.dataset.tab;render();scrollTo(0,0)});
+$("#reload").onclick=()=>load().catch(e=>toast(e.message,1));
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&token)load().catch(()=>{})});
+function start(){load().catch(e=>{if(/^401|^403|^404/.test(e.message))login("Klíč nefunguje nebo nemá práva ("+e.message+").");else toast(e.message,1)})}
+if(token)start();else login();
+}
+</script>
+</body>
+</html>
