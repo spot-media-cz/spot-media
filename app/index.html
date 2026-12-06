@@ -68,6 +68,8 @@ a{color:var(--lime)}
 .big{font-size:44px;font-weight:800;line-height:1}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
 .spark{width:100%;height:70px;display:block;margin-top:8px}
+.chart{width:100%;height:auto;display:block;margin-top:8px}
+.brow{display:grid;grid-template-columns:minmax(70px,30%) 1fr auto;gap:8px;align-items:center;margin:6px 0;font-size:14px}.bt{height:10px;background:#1c1c1c;border-radius:6px;overflow:hidden}.bt i{display:block;height:100%;background:var(--lime);border-radius:6px}.bv{color:var(--mute);font-size:13px;white-space:nowrap}.bl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:7px 4px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}td:first-child,th:first-child{text-align:left;white-space:normal}th{color:var(--mute);font-weight:600;font-size:12px}
 .src{display:block;margin:4px 0;font-size:14px;overflow-wrap:anywhere}
 @media (prefers-reduced-motion:no-preference){.card{animation:in .2s ease-out}@keyframes in{from{opacity:0;transform:translateY(4px)}}}
@@ -266,19 +268,53 @@ function takeTopic(t){
     const name=`${w.slice(0,10)}-${w.slice(11,13)}${w.slice(14,16)}-${slug(t.title.replace(/[\[\]]/g,"")).slice(0,40)}.json`;
     await putFile("queue/"+name,b64e(jsonText(p)),"Panel: koncept z redakce – "+name);toast("Přidáno do fronty (čeká na schválení)");state.tab="queue";load()}catch(e){toast("Nepodařilo se: "+e.message,1)}};
 }
+function bars(rows,fmt){const mx=Math.max(1,...rows.map(r=>r.v||0));return rows.map(r=>`<div class="brow"><span class="bl">${esc(r.k)}</span><span class="bt"><i style="width:${((r.v||0)/mx*100).toFixed(1)}%"></i></span><span class="bv">${esc(fmt?fmt(r.v,r):r.v)}</span></div>`).join("")}
+function lineSvg(pts,label){if(pts.length<2)return `<div class="muted">Graf se ukáže, až budou data aspoň za 2 dny.</div>`;const vals=pts.map(p=>p.value||0);const mx=Math.max(1,...vals),W=600,H=140,n=pts.length;
+  const x=i=>(i/(n-1)*(W-20)+10).toFixed(1),y=v=>(H-18-(v/mx)*(H-36)).toFixed(1);
+  const d=vals.map((v,i)=>`${x(i)},${y(v)}`).join(" ");
+  return `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="${esc(label)}"><polyline points="10,${H-18} ${d} ${x(n-1)},${H-18}" fill="#B7FF0022" stroke="none"/><polyline points="${d}" fill="none" stroke="#B7FF00" stroke-width="2.5" vector-effect="non-scaling-stroke"/>${vals.map((v,i)=>`<circle cx="${x(i)}" cy="${y(v)}" r="3" fill="#B7FF00"><title>${esc(pts[i].date)}: ${v}</title></circle>`).join("")}<text x="10" y="${H-3}" fill="#9a9a9a" font-size="11">${esc(pts[0].date.slice(5).split("-").reverse().join("."))}</text><text x="${W-10}" y="${H-3}" fill="#9a9a9a" font-size="11" text-anchor="end">${esc(pts[n-1].date.slice(5).split("-").reverse().join("."))}</text><text x="${W-10}" y="14" fill="#9a9a9a" font-size="11" text-anchor="end">max ${mx}</text></svg>`}
+const pct=(a,b)=>b?(a/b*100):null, fp=v=>v==null?"–":v.toFixed(1).replace(".",",")+" %", fn=v=>v==null?"–":Number(v).toLocaleString("cs-CZ");
 function renderData(){
   const m=$("#main");const s=state.stats;const h=state.history||[];
   if(!s){m.innerHTML=`<div class="empty">Statistiky zatím nejsou. Stahují se v 7:23 a 21:23.</div>`;return}
+  const t7=(s.totals||{}).d7||{},t28=(s.totals||{}).d28||{};
   const wk=h.length>1?h[Math.max(0,h.length-8)]:null;const diff=wk&&s.followers!=null?s.followers-wk.followers:null;
-  const pts=h.slice(-30).map(x=>x.followers).filter(x=>x!=null);
-  let spark="";if(pts.length>1){const mn=Math.min(...pts),mx=Math.max(...pts),W=300,H=60;const d=pts.map((v,i)=>`${(i/(pts.length-1)*W).toFixed(1)},${(H-4-(mx===mn?0.5:(v-mn)/(mx-mn))*(H-8)).toFixed(1)}`).join(" ");spark=`<svg class="spark" viewBox="0 0 300 60" preserveAspectRatio="none"><polyline points="${d}" fill="none" stroke="#B7FF00" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>`}
-  const media=(s.media||[]).slice(0,20);const ins=s.insights_ok;
-  m.innerHTML=`<div class="kpis"><div class="card"><div class="muted">Sledující</div><div class="big">${esc(s.followers??"–")}</div><div class="muted">${diff==null?"":(diff>=0?"+":"")+diff+" za týden"}</div>${spark}</div>
-    <div class="card"><div class="muted">Postů</div><div class="big">${esc(s.media_count??"–")}</div>${ins&&s.account_day&&s.account_day.reach!=null?`<div class="muted">dosah dnes ${esc(s.account_day.reach)}</div>`:""}</div></div>
-    ${ins?"":`<div class="card alert warn"><b>Dosah, uložení a sdílení zatím nejdou</b><div class="muted">Token nemá oprávnění na statistiky (instagram_business_manage_insights). Jakmile ho přidáme, ukážou se tu samy.</div></div>`}
-    <div class="card"><div class="muted" style="margin-bottom:6px">Posty (nejnovější nahoře)</div><div class="scroll"><table><tr><th>Post</th><th>♥</th><th>💬</th>${ins?"<th>dosah</th><th>uložení</th><th>sdílení</th>":""}</tr>
-    ${media.map(x=>{const i=x.insights||{};const cap=(x.caption||"").split("\n")[0].slice(0,60);return `<tr><td><a href="${esc(/^https:\/\//.test(x.permalink||"")?x.permalink:"#")}" target="_blank" rel="noopener">${esc(new Date(x.timestamp).toLocaleDateString("cs-CZ",{day:"numeric",month:"numeric"}))}</a> ${esc(cap)}</td><td>${esc(x.like_count??"–")}</td><td>${esc(x.comments_count??"–")}</td>${ins?`<td>${esc(i.reach??"–")}</td><td>${esc(i.saved??"–")}</td><td>${esc(i.shares??"–")}</td>`:""}</tr>`}).join("")}</table></div></div>
-    <p class="muted">Aktualizováno ${esc((s.updated||"").replace("T"," "))}</p>`;
+  const media=(s.media||[]).filter(x=>x.insights&&x.insights.reach!=null);
+  const rows=media.map(x=>{const i=x.insights;const sp=x.spot||{};return{x,sp,date:new Date(x.timestamp),reach:i.reach||0,views:i.views||0,inter:i.total_interactions||0,likes:i.likes??x.like_count??0,com:i.comments??x.comments_count??0,shares:i.shares||0,saved:i.saved||0,visits:i.profile_visits||0,follows:i.follows||0,er:pct(i.total_interactions||0,i.reach||0),ss:pct((i.shares||0)+(i.saved||0),i.reach||0)}});
+  const grp=key=>{const g={};rows.filter(r=>r.sp.label!=="Vítejte").forEach(r=>{const k=key(r);if(!k)return;(g[k]=g[k]||[]).push(r)});return Object.entries(g).map(([k,a])=>({k,n:a.length,v:Math.round(a.reduce((s,r)=>s+r.reach,0)/a.length),er:a.reduce((s,r)=>s+r.inter,0)/Math.max(1,a.reduce((s,r)=>s+r.reach,0))*100})).sort((a,b)=>b.v-a.v)};
+  const byLabel=grp(r=>r.sp.label&&r.sp.label!=="Vítejte"?r.sp.label:null), bySlot=grp(r=>r.sp.slot||null), byDay=grp(r=>["ne","po","út","st","čt","pá","so"][r.date.getDay()]);
+  const best=[...rows].sort((a,b)=>b.reach-a.reach)[0];
+  const tips=[];
+  if(byLabel.length>1)tips.push(`Největší dosah mají posty se štítkem <b>${esc(byLabel[0].k)}</b> (průměr ${fn(byLabel[0].v)}), nejmenší <b>${esc(byLabel[byLabel.length-1].k)}</b> (${fn(byLabel[byLabel.length-1].v)}).`);
+  if(bySlot.length>1)tips.push(`Nejlépe funguje čas <b>${esc(bySlot[0].k)}</b> (průměrný dosah ${fn(bySlot[0].v)}).`);
+  const shr=pct((t7.shares||0)+(t7.saves||0),t7.reach||0);if(shr!=null)tips.push(`Sdílení + uložení na dosah za 7 dní: <b>${fp(shr)}</b> – to je hlavní ukazatel (cíl: co nejvíc posílání do DM).`);
+  if(rows.length<10)tips.push(`Zatím je jen ${rows.length} postů – závěry ber orientačně, spolehlivější budou po 2–3 týdnech.`);
+  const sortKey=state.dsort||"date";const sorted=[...rows].sort((a,b)=>sortKey==="date"?b.date-a.date:(b[sortKey]??-1)-(a[sortKey]??-1));
+  const th=(k,t)=>`<th data-sort="${k}" style="cursor:pointer;${sortKey===k?"color:var(--lime)":""}">${t}</th>`;
+  const reachSeries=(s.series||{}).reach||[];
+  const fol=h.filter(x=>x.followers!=null).map(x=>({date:x.date,value:x.followers}));
+  m.innerHTML=`
+  <div class="day" style="margin-top:4px">Posledních 7 dní</div>
+  <div class="kpis">
+    <div class="card"><div class="muted">Sledující</div><div class="big">${fn(s.followers)}</div><div class="muted">${diff==null?"změna za týden se ukáže brzy":(diff>=0?"+":"")+diff+" za týden"}</div></div>
+    <div class="card"><div class="muted">Dosah (lidé)</div><div class="big">${fn(t7.reach)}</div><div class="muted">28 dní: ${fn(t28.reach)}</div></div>
+    <div class="card"><div class="muted">Zhlédnutí</div><div class="big">${fn(t7.views)}</div><div class="muted">28 dní: ${fn(t28.views)}</div></div>
+    <div class="card"><div class="muted">Interakce</div><div class="big">${fn(t7.total_interactions)}</div><div class="muted">♥ ${fn(t7.likes)} · 💬 ${fn(t7.comments)}</div></div>
+    <div class="card"><div class="muted">Sdílení · uložení</div><div class="big">${fn(t7.shares)} · ${fn(t7.saves)}</div><div class="muted">na dosah ${fp(shr)}</div></div>
+    <div class="card"><div class="muted">Návštěvy profilu</div><div class="big">${fn(t7.profile_views)}</div><div class="muted">zapojených účtů ${fn(t7.accounts_engaged)}</div></div>
+  </div>
+  ${tips.length?`<div class="card"><b>Co z toho plyne</b><ul style="margin:8px 0 0;padding-left:18px">${tips.map(t=>`<li style="margin:4px 0">${t}</li>`).join("")}</ul></div>`:""}
+  <div class="card"><b>Denní dosah účtu</b> <span class="muted">(30 dní)</span>${lineSvg(reachSeries,"Denní dosah")}</div>
+  <div class="card"><b>Sledující</b>${lineSvg(fol,"Sledující")}</div>
+  ${best?`<div class="card"><b>Nejlepší post</b><div class="title">${best.sp.title?hl(best.sp.title):esc((best.x.caption||"").split("\n")[0].slice(0,90))}</div><div class="chips"><span class="chip">${esc(best.sp.label||"")}</span><span class="chip ok">dosah ${fn(best.reach)}</span><span class="chip">zhlédnutí ${fn(best.views)}</span><span class="chip">sdílení ${fn(best.shares)}</span><span class="chip">uložení ${fn(best.saved)}</span></div>${/^https:\/\//.test(best.x.permalink||"")?`<div style="margin-top:6px"><a href="${esc(best.x.permalink)}" target="_blank" rel="noopener">Otevřít na Instagramu</a></div>`:""}</div>`:""}
+  <div class="card"><b>Průměrný dosah podle štítku</b><div style="margin-top:8px">${byLabel.length?bars(byLabel,(v,r)=>`${fn(v)} · ${r.n}×`):'<div class="muted">Zatím málo dat.</div>'}</div></div>
+  <div class="card"><b>Průměrný dosah podle času</b><div style="margin-top:8px">${bySlot.length?bars(bySlot,(v,r)=>`${fn(v)} · ${r.n}×`):'<div class="muted">Zatím málo dat.</div>'}</div><div class="muted" style="margin-top:6px">Podle dne v týdnu:</div><div style="margin-top:6px">${bars(byDay,(v,r)=>`${fn(v)} · ${r.n}×`)}</div></div>
+  <div class="card"><b>Cesta k novým sledujícím</b> <span class="muted">(7 dní)</span><div style="margin-top:8px">${bars([{k:"Zhlédnutí",v:t7.views||0},{k:"Dosah",v:t7.reach||0},{k:"Interakce",v:t7.total_interactions||0},{k:"Návštěvy profilu",v:t7.profile_views||0},{k:"Noví sledující (posty)",v:rows.reduce((a,r)=>a+r.follows,0)}],v=>fn(v))}</div></div>
+  <div class="card"><b>Posty</b> <span class="muted">– klepni na sloupec pro řazení; ER = interakce / dosah</span><div class="scroll" style="margin-top:6px"><table><tr><th data-sort="date" style="cursor:pointer">Post</th>${th("reach","dosah")}${th("views","zhl.")}${th("likes","♥")}${th("shares","sdíl.")}${th("saved","ulož.")}${th("er","ER")}</tr>
+    ${sorted.map(r=>{const cap=r.sp.title?r.sp.title.replace(/[\[\]]/g,""):(r.x.caption||"").split("\n")[0];return `<tr><td><a href="${esc(/^https:\/\//.test(r.x.permalink||"")?r.x.permalink:"#")}" target="_blank" rel="noopener">${esc(r.date.toLocaleDateString("cs-CZ",{day:"numeric",month:"numeric"}))}</a> <span class="lbl" style="margin:0 2px">${esc(r.sp.label||"")}</span> ${esc(cap.slice(0,50))}</td><td>${fn(r.reach)}</td><td>${fn(r.views)}</td><td>${fn(r.likes)}</td><td>${fn(r.shares)}</td><td>${fn(r.saved)}</td><td>${fp(r.er)}</td></tr>`}).join("")}</table></div></div>
+  <div class="card"><b>Kdy jsou sledující online · kdo to je</b><div class="muted" style="margin-top:6px">${s.online_hours_utc?"":"Instagram tyto údaje (nejlepší hodiny, věk, pohlaví, města) ukazuje až od zhruba 100 sledujících. Jakmile je bude dávat, objeví se tu samy."}</div>${s.online_hours_utc?bars(Object.entries(s.online_hours_utc).map(([k,v])=>({k:((+k+1)%24)+":00",v})),v=>fn(v)):""}${["age","gender","city"].filter(k=>(s.demographics||{})[k]).map(k=>`<div class="muted" style="margin-top:8px">${{age:"Věk",gender:"Pohlaví",city:"Města"}[k]}</div>${bars(s.demographics[k].map(r=>({k:r.k,v:r.v})),v=>fn(v))}`).join("")}</div>
+  <p class="muted">Aktualizováno ${esc((s.updated||"").replace("T"," "))} · stahuje se v 7:23 a 21:23</p>`;
+  m.querySelectorAll("[data-sort]").forEach(e=>e.onclick=()=>{state.dsort=e.dataset.sort;renderData()});
 }
 function renderAlerts(){
   const a=allAlerts();
