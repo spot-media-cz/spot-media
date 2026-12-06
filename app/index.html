@@ -32,8 +32,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 input,select,textarea{font:inherit;font-size:16px;width:100%;background:#0b0b0b;color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:11px 12px;min-height:44px}
 label{display:block;font-size:13px;color:var(--mute);margin:12px 0 6px}
 main{padding:12px 14px;max-width:760px;margin:0 auto}
-nav{position:fixed;bottom:0;left:0;right:0;z-index:6;display:grid;grid-template-columns:repeat(4,1fr);background:#000f;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
-nav button{border:0;border-radius:0;background:none;color:var(--mute);font-size:13px;padding:10px 4px 12px;min-height:60px;position:relative}
+nav{position:fixed;bottom:0;left:0;right:0;z-index:6;display:grid;grid-template-columns:repeat(5,1fr);background:#000f;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{border:0;border-radius:0;background:none;color:var(--mute);font-size:12px;padding:10px 4px 12px;min-height:60px;position:relative}
 nav button.on{color:var(--lime)}
 nav b{display:block;font-size:20px;line-height:1.1}
 .badge{position:absolute;top:6px;left:calc(50% + 8px);background:var(--red);color:#fff;border-radius:9px;font-size:11px;padding:1px 6px}
@@ -65,6 +65,11 @@ nav b{display:block;font-size:20px;line-height:1.1}
 .sheet>div{background:#121212;border:1px solid var(--line);border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));width:100%;max-width:760px;max-height:90vh;overflow:auto}
 .sheet h3{margin:0 0 6px}
 a{color:var(--lime)}
+.big{font-size:44px;font-weight:800;line-height:1}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.spark{width:100%;height:70px;display:block;margin-top:8px}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:7px 4px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}td:first-child,th:first-child{text-align:left;white-space:normal}th{color:var(--mute);font-weight:600;font-size:12px}
+.src{display:block;margin:4px 0;font-size:14px;overflow-wrap:anywhere}
 @media (prefers-reduced-motion:no-preference){.card{animation:in .2s ease-out}@keyframes in{from{opacity:0;transform:translateY(4px)}}}
 </style>
 </head>
@@ -72,8 +77,9 @@ a{color:var(--lime)}
 <header><div class="logo">SPOT<i>°</i></div><div class="sp muted" id="sub">řídicí panel</div><button id="reload" aria-label="Obnovit">↻</button></header>
 <main id="main"><div class="empty">Načítám…</div></main>
 <nav id="nav" hidden>
-  <button data-tab="queue" class="on"><b>▤</b>Fronta</button>
-  <button data-tab="alerts"><b>!</b>Upozornění<span class="badge" id="badge" hidden></span></button>
+  <button data-tab="queue" class="on"><b>▤</b>Fronta<span class="badge" id="badge" hidden></span></button>
+  <button data-tab="news"><b>✎</b>Zprávy</button>
+  <button data-tab="data"><b>↗</b>Data</button>
   <button data-tab="photos"><b>▦</b>Fotky</button>
   <button data-tab="done"><b>✓</b>Vyšlo</button>
 </nav>
@@ -132,6 +138,13 @@ async function load(){
     gh("/actions/workflows/publish.yml/runs?per_page=12").catch(()=>({workflow_runs:[]})),
     gh("/contents/fotky?ref=main").catch(()=>[])
   ]);
+  const [rl,st,hi]=await Promise.all([
+    gh("/contents/redakce?ref=main").catch(()=>[]),
+    getJSON("stats/latest.json").then(x=>x.data).catch(()=>null),
+    getJSON("stats/history.json").then(x=>x.data).catch(()=>[])
+  ]);
+  state.redakceFiles=rl.filter(f=>f.name.endsWith(".json")).sort((a,b)=>b.name.localeCompare(a.name));
+  state.stats=st;state.history=hi;
   state.sources=src.data;state.sourcesSha=src.sha;
   state.folders=fol.filter(x=>x.type==="dir").map(x=>x.name).sort();
   state.runs=runs.workflow_runs||[];
@@ -163,12 +176,16 @@ function render(){
   $("#nav").hidden=false;
   const al=allAlerts().filter(x=>x.k!=="wait"&&x.k!=="warn");const b=$("#badge");b.hidden=!al.length;b.textContent=al.length;
   document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x.dataset.tab===state.tab));
-  ({queue:renderQueue,alerts:renderAlerts,photos:renderPhotos,done:renderDone})[state.tab]();
+  ({queue:renderQueue,news:renderNews,data:renderData,photos:renderPhotos,done:renderDone})[state.tab]();
+}
+function alertsHtml(){
+  const a=allAlerts().filter(x=>x.k==="bad");
+  return a.length?`<div class="card alert"><b>${a.length}× problém</b>${a.map(x=>`<div class="muted" style="margin-top:4px">• ${esc(x.t)}${x.p?" – "+esc(x.p.title.replace(/[\[\]]/g,"")):""}${x.url?` <a href="${esc(x.url)}" target="_blank" rel="noopener">běh</a>`:""}</div>`).join("")}</div>`:`<div class="muted" style="margin:6px 2px">✅ Bez problémů${state.runs[0]?" · poslední běh publikování "+new Date(state.runs[0].created_at).toLocaleTimeString("cs-CZ",{hour:"2-digit",minute:"2-digit"})+" "+(state.runs[0].conclusion==="success"?"✓":esc(state.runs[0].conclusion||state.runs[0].status)):""}</div>`;
 }
 function renderQueue(){
   const m=$("#main");
-  if(!state.queue.length){m.innerHTML=`<div class="empty">Fronta je prázdná.</div>${publishBtn()}`;bindPublish();return}
-  let html="",lastDay="";
+  if(!state.queue.length){m.innerHTML=alertsHtml()+`<div class="empty">Fronta je prázdná.</div>${publishBtn()}`;bindPublish();return}
+  let html=alertsHtml(),lastDay="";
   state.queue.forEach((p,i)=>{
     const w=parseWhen(p.publish_at);const day=w.toLocaleDateString("cs-CZ",{weekday:"long",day:"numeric",month:"numeric"});
     if(day!==lastDay){html+=`<div class="day">${esc(day)}</div>`;lastDay=day}
@@ -210,6 +227,53 @@ async function lazyImg(el,path,alt){
   el.style.backgroundImage=`url(${blobCache[p]})`;if(el.classList.contains("thumb"))el.textContent=""}catch(e){el.textContent="fotka chybí";el.style.color="var(--red)"}
 }
 
+async function renderNews(){
+  const m=$("#main");const files=(state.redakceFiles||[]).slice(0,4);
+  if(!files.length){m.innerHTML=`<div class="empty">Zatím žádné návrhy z redakce.<br><span class="muted">Redakce běží v 7:43, 13:43 a 19:43 a od 7. 12. ukládá návrhy sem.</span></div>`;return}
+  m.innerHTML=`<div class="muted">načítám…</div>`;
+  const runs=(await Promise.all(files.map(f=>getJSON(f.path).then(x=>({...x.data,_name:f.name})).catch(()=>null)))).filter(Boolean);
+  m.innerHTML=runs.map((r,ri)=>`<div class="day">${esc((r.created||r._name).replace("T"," ").slice(0,16))} · ${esc(r.window||"")}</div>`+(r.topics||[]).map((t,ti)=>{const k="n:"+r._name+ti;return `<div class="card">
+    <div><span class="lbl" style="margin-left:0">${esc(t.label||"")}</span> <span class="muted">${esc(t.verified||"")}</span></div>
+    <div class="title" style="font-size:16px">${hl(t.title)}</div>
+    <div class="muted" style="margin-top:4px">${esc(t.why||"")}</div>
+    <div class="chips"><span class="chip">${esc((t.when||"").replace("T"," "))}</span>${t.photo&&t.photo.file?`<span class="chip">📸 ${esc(t.photo.file)}</span>`:""}</div>
+    <div class="acts"><button data-n="${ri}:${ti}" data-a="more">${state.open[k]?"Skrýt":"Detail a zdroje"}</button><button class="lime" data-n="${ri}:${ti}" data-a="take">Do fronty</button></div>
+    ${state.open[k]?`<div class="det"><h4>Slidy</h4>${esc((t.slides||[]).map((x,i)=>(i+2)+". "+x).join("\n"))}<h4>Popisek</h4>${esc(t.caption||"")}\n\n${esc((t.hashtags||[]).join(" "))}${t.tag?`<h4>Označit</h4>${esc(t.tag)}`:""}${t.photo?`<h4>Fotka</h4>${esc(t.photo.what||"")} → ${esc(t.photo.file||"")}`:""}<h4>Zdroje</h4></div>${(t.sources||[]).map(x=>/^https?:\/\//.test(x.url||"")?`<a class="src" href="${esc(x.url)}" target="_blank" rel="noopener">${x.official?"⭐ ":""}${esc(x.note||x.url)}</a>`:`<span class="src">${esc(x.note||x.url||"")}</span>`).join("")}`:""}
+  </div>`}).join("")).join("");
+  m.querySelectorAll("[data-n]").forEach(b=>b.onclick=()=>{const [ri,ti]=b.dataset.n.split(":").map(Number);const r=runs[ri],t=r.topics[ti];
+    if(b.dataset.a==="more"){const k="n:"+r._name+ti;state.open[k]=!state.open[k];return renderNews()}
+    takeTopic(t)});
+}
+function topicToPost(t){
+  const slides=(t.slides||[]).map(x=>{const m=x.match(/^([^:]{2,40}):\s*(.+;.+)$/);return m?{template:"text",title:m[1].trim(),items:m[2].split(";").map(y=>y.trim()).filter(Boolean)}:{template:"text",title:x}});
+  const p={publish_at:t.when,label:t.label,title:t.title,slides,caption:t.caption||"",hashtags:(t.hashtags||["#spotczsk"]).slice(0,5),approved:false};
+  if(t.label==="BREAKING")p.template="text";else if(t.photo&&t.photo.file)p.photo=t.photo.file;
+  return p;
+}
+function takeTopic(t){
+  const p=topicToPost(t);const w=(p.publish_at||"").slice(0,16);
+  sheet(`<h3>Přidat do fronty?</h3><p class="title">${hl(t.title)}</p><p class="muted">Přidá se jako <b>neschválený</b> koncept na ${esc(w.replace("T"," "))}. Náhled grafiky a finální kontrolu udělá chat „příspěvky ke kontrole“; pak ho tady schválíš.${p.photo?` Fotka: ${esc(p.photo)} – nahraj ji, pokud ještě není.`:""}</p>
+  <div class="acts"><button class="lime" id="ok">Přidat</button><button id="no">Zpět</button></div>`);
+  $("#no").onclick=closeSheet;
+  $("#ok").onclick=async()=>{closeSheet();try{
+    if(!/^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(w))throw new Error("téma nemá platný čas");
+    const name=`${w.slice(0,10)}-${w.slice(11,13)}${w.slice(14,16)}-${slug(t.title.replace(/[\[\]]/g,"")).slice(0,40)}.json`;
+    await putFile("queue/"+name,b64e(jsonText(p)),"Panel: koncept z redakce – "+name);toast("Přidáno do fronty (čeká na schválení)");state.tab="queue";load()}catch(e){toast("Nepodařilo se: "+e.message,1)}};
+}
+function renderData(){
+  const m=$("#main");const s=state.stats;const h=state.history||[];
+  if(!s){m.innerHTML=`<div class="empty">Statistiky zatím nejsou. Stahují se v 7:23 a 21:23.</div>`;return}
+  const wk=h.length>1?h[Math.max(0,h.length-8)]:null;const diff=wk&&s.followers!=null?s.followers-wk.followers:null;
+  const pts=h.slice(-30).map(x=>x.followers).filter(x=>x!=null);
+  let spark="";if(pts.length>1){const mn=Math.min(...pts),mx=Math.max(...pts),W=300,H=60;const d=pts.map((v,i)=>`${(i/(pts.length-1)*W).toFixed(1)},${(H-4-(mx===mn?0.5:(v-mn)/(mx-mn))*(H-8)).toFixed(1)}`).join(" ");spark=`<svg class="spark" viewBox="0 0 300 60" preserveAspectRatio="none"><polyline points="${d}" fill="none" stroke="#B7FF00" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>`}
+  const media=(s.media||[]).slice(0,20);const ins=s.insights_ok;
+  m.innerHTML=`<div class="kpis"><div class="card"><div class="muted">Sledující</div><div class="big">${esc(s.followers??"–")}</div><div class="muted">${diff==null?"":(diff>=0?"+":"")+diff+" za týden"}</div>${spark}</div>
+    <div class="card"><div class="muted">Postů</div><div class="big">${esc(s.media_count??"–")}</div>${ins&&s.account_day&&s.account_day.reach!=null?`<div class="muted">dosah dnes ${esc(s.account_day.reach)}</div>`:""}</div></div>
+    ${ins?"":`<div class="card alert warn"><b>Dosah, uložení a sdílení zatím nejdou</b><div class="muted">Token nemá oprávnění na statistiky (instagram_business_manage_insights). Jakmile ho přidáme, ukážou se tu samy.</div></div>`}
+    <div class="card"><div class="muted" style="margin-bottom:6px">Posty (nejnovější nahoře)</div><div class="scroll"><table><tr><th>Post</th><th>♥</th><th>💬</th>${ins?"<th>dosah</th><th>uložení</th><th>sdílení</th>":""}</tr>
+    ${media.map(x=>{const i=x.insights||{};const cap=(x.caption||"").split("\n")[0].slice(0,60);return `<tr><td><a href="${esc(/^https:\/\//.test(x.permalink||"")?x.permalink:"#")}" target="_blank" rel="noopener">${esc(new Date(x.timestamp).toLocaleDateString("cs-CZ",{day:"numeric",month:"numeric"}))}</a> ${esc(cap)}</td><td>${esc(x.like_count??"–")}</td><td>${esc(x.comments_count??"–")}</td>${ins?`<td>${esc(i.reach??"–")}</td><td>${esc(i.saved??"–")}</td><td>${esc(i.shares??"–")}</td>`:""}</tr>`}).join("")}</table></div></div>
+    <p class="muted">Aktualizováno ${esc((s.updated||"").replace("T"," "))}</p>`;
+}
 function renderAlerts(){
   const a=allAlerts();
   $("#main").innerHTML=a.length?a.map(x=>`<div class="card alert ${x.k==="bad"?"":"warn"}"><b>${esc(x.t)}</b>${x.p?`<div class="title muted">${hl(x.p.title)} · ${esc(x.p.publish_at.replace("T"," "))}</div>`:""}${x.url?`<div><a href="${esc(x.url)}" target="_blank" rel="noopener">Otevřít běh</a></div>`:""}</div>`).join("")
